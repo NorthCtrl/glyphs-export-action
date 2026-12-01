@@ -37,11 +37,13 @@ def main(report_path, status):
                         print(f"::warning::Could not read a line of the glyphs-cli report: {escape_data(line.strip())}")
 
     fonts = []
+    errors = 0
     for report in reports:
         for warning in report.get("warnings") or []:
             annotate("warning", report, warning)
         for error in report.get("errors") or []:
             annotate("error", report, error)
+            errors += 1
         if report.get("exportFilePath") and not report.get("errors"):
             fonts.append(report["exportFilePath"])
 
@@ -60,7 +62,11 @@ def main(report_path, status):
         print(f"  {font}")
 
     if status != 0:
-        print(f"::error::glyphs export failed with exit status {status}. See the annotations and the log above.")
+        if errors:
+            print(f"::error::glyphs export failed with exit status {status}. See the annotations and the log above.")
+        else:
+            # Some failures, such as a missing source, never reach the report.
+            print(f"::error::glyphs export failed with exit status {status} without reporting an error. See the log above.")
         return 1
     if not fonts:
         print("::error::glyphs export finished without exporting any fonts. Do the sources have active instances?")
