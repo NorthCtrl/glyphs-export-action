@@ -114,7 +114,10 @@ has to be installed on the runner
 
 ## Known issues
 
-- **Glyphs 3 skips CFF variable fonts** with a warning. Glyphs 4 exports them.
+- **Glyphs 3 cannot export CFF variable fonts.** With `format: cff` or `cff,tt`,
+  a source with a variable instance fails the step on Glyphs 3, though its
+  static fonts still export. Leave `format` empty (TrueType for variable fonts),
+  export the variable font as `tt` in its own step, or use Glyphs 4.
 - **Same file name for CFF and TrueType WOFF files.** With `format: cff,tt` and a
   WOFF container, both outlines are written to the same `.woff2` name and the
   second wins. Export the two formats in separate steps if you need both.

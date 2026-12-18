@@ -87,6 +87,7 @@ jobs:
           git fetch --quiet --depth 1 https://github.com/mekkablue/UnnestComponents.git "$UNNEST_COMPONENTS_SHA"
           git checkout --quiet FETCH_HEAD
 
+      # No format: CFF for static fonts, TrueType for variable fonts.
       - name: Export with the newest Glyphs ${{ matrix.glyphs }}
         id: plain
         uses: ./
@@ -94,7 +95,6 @@ jobs:
           glyphs-version: ${{ matrix.glyphs }}
           sources: test/ExportTest.glyphs
           output-dir: out/plain
-          format: cff,tt
 
       - name: Export with a plug-in
         id: plugin
@@ -127,8 +127,7 @@ jobs:
           OUTPUT_DIR: ${{ steps.plain.outputs.output-dir }}
         run: >-
           python test/check_fonts.py B
-          ExportTest-Light.otf ExportTest-Bold.otf
-          ExportTest-Light.ttf ExportTest-Bold.ttf ExportTestVF.ttf
+          ExportTest-Light.otf ExportTest-Bold.otf ExportTestVF.ttf
 
       - name: Check the plug-in export
         env:
@@ -161,40 +160,67 @@ jobs:
           if python -c "import glyphs_cli" 2>/dev/null; then echo "::error::glyphs_cli is importable outside the action"; status=1; fi
           exit "$status"
 
-  # A failed instance must fail the step. Kept out of the export job, as the
+  # A failed export must fail the step. Kept out of the export job, as the
   # errors it reports on purpose show up on the run page.
-  missing-plugin:
-    name: expected failure, missing plug-in (Glyphs ${{ matrix.glyphs }})
+  expected-failure:
+    name: expected failure, ${{ matrix.case }} (Glyphs ${{ matrix.glyphs }})
     needs: lint
     runs-on: macos-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        glyphs: ["3", "4"]
+        include:
+          # Without the filter it needs, no instance exports.
+          - case: missing plug-in
+            glyphs: "3"
+            sources: test/Plugin Test.glyphspackage
+            format: tt
+            exports: none
+          - case: missing plug-in
+            glyphs: "4"
+            sources: test/Plugin Test.glyphspackage
+            format: tt
+            exports: none
+          # Glyphs 3 cannot export CFF variable fonts; the static fonts still export.
+          - case: CFF variable font
+            glyphs: "3"
+            sources: test/ExportTest.glyphs
+            format: cff,tt
+            exports: some
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Export without the plug-in the source needs
+      - name: Export, expecting it to fail
         id: export
         continue-on-error: true
         uses: ./
         with:
           glyphs-version: ${{ matrix.glyphs }}
-          sources: test/Plugin Test.glyphspackage
-          output-dir: out/missing-plugin
-          format: tt
+          sources: ${{ matrix.sources }}
+          output-dir: out/expected-failure
+          format: ${{ matrix.format }}
 
-      # It must fail in the export, after Glyphs was installed, and export nothing.
+      # It must fail in the export, after Glyphs was installed.
       - name: Expect the export to fail
         env:
+          CASE: ${{ matrix.case }}
+          EXPORTS: ${{ matrix.exports }}
           OUTCOME: ${{ steps.export.outcome }}
           BUILD: ${{ steps.export.outputs.glyphs-build }}
           FONTS: ${{ steps.export.outputs.fonts }}
         run: |
-          if [ "$OUTCOME" != failure ] || [ -z "$BUILD" ] || [ -n "$FONTS" ]; then
-            echo "::error::Export without its plug-in did not fail in the export (outcome $OUTCOME, build '$BUILD')."
+          if [ "$OUTCOME" != failure ] || [ -z "$BUILD" ]; then
+            echo "::error::Export with a $CASE did not fail in the export (outcome $OUTCOME, build '$BUILD')."
+            exit 1
+          fi
+          if [ "$EXPORTS" = none ] && [ -n "$FONTS" ]; then
+            echo "::error::Export with a $CASE exported fonts: $FONTS"
+            exit 1
+          fi
+          if [ "$EXPORTS" = some ] && [ -z "$FONTS" ]; then
+            echo "::error::Export with a $CASE exported no fonts."
             exit 1
           fi

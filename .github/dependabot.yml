@@ -5,6 +5,7 @@ updates:
     schedule:
       interval: monthly
   - package-ecosystem: pip
-    directories: ["/", "/test"]
+    # "/" also covers test/requirements.txt; listing "/test" too gave every bump twice.
+    directory: /
     schedule:
       interval: monthly
